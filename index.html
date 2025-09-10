@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>순발력 반응게임</title>
+<style>
+  :root{
+    --bg:#0f1724;
+    --card:#0b1220;
+    --accent:#16a34a;
+    --muted:#94a3b8;
+    --white:#f8fafc;
+  }
+  html,body{
+    height:100%;
+    margin:0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Noto Sans", sans-serif;
+    background: linear-gradient(180deg,#061025 0%, #071627 100%);
+    color:var(--white);
+    -webkit-tap-highlight-color: rgba(0,0,0,0);
+  }
+  .wrap{
+    min-height:100%;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    gap:18px;
+    padding:28px;
+    box-sizing:border-box;
+  }
+  .stage{
+    width: min(420px, 86vw);
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    gap:14px;
+  }
+  .square{
+    width: min(360px, 72vw);
+    height: min(360px, 72vw);
+    border-radius:12px;
+    background:#b91c1c; /* red */
+    box-shadow: 0 10px 30px rgba(0,0,0,0.6), inset 0 -6px 20px rgba(0,0,0,0.25);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-size:clamp(18px,3.5vw,22px);
+    user-select:none;
+    -webkit-user-select:none;
+    transition: background 150ms ease;
+  }
+  .status{
+    text-align:center;
+    font-size:14px;
+    color:var(--muted);
+    min-height:22px;
+  }
+  .action-btn{
+    width:100%;
+    max-width:360px;
+    padding:14px 18px;
+    border-radius:10px;
+    border:0;
+    font-size:18px;
+    background:linear-gradient(180deg,#0ea5a4,#0b948f);
+    color:white;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.45);
+    touch-action: manipulation;
+  }
+  .btn-ghost{
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.08);
+    color:var(--white);
+  }
+  .result{
+    font-weight:700;
+    font-size:20px;
+    color:var(--accent);
+  }
+  .small{
+    font-size:13px;
+    color:var(--muted);
+  }
+  footer{
+    margin-top:8px;
+    font-size:12px;
+    color:var(--muted);
+    text-align:center;
+    opacity:0.9;
+  }
+  /* large text for mobile button when green */
+  .square.green{
+    background:#16a34a;
+  }
+  @media (prefers-reduced-motion: no-preference){
+    .square { transition: transform 120ms ease, background 150ms ease; }
+    .square:active { transform: scale(0.995); }
+    .action-btn:active { transform: translateY(1px); }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="stage" role="main" aria-live="polite">
+    <div id="square" class="square" aria-hidden="false"></div>
+    <div id="status" class="status small">아래 버튼을 눌러 게임을 시작하세요.</div>
+    <button id="action" class="action-btn" aria-pressed="false">시작하기</button>
+    <div id="result" class="result" style="min-height:28px;"></div>
+    <div class="small" style="opacity:0.9; margin-top:6px;">반응 시간은 소수점 셋째 자리(0.001초)까지 표시됩니다.</div>
+  </div>
+  <footer>간단한 순발력 테스트 · 모바일 최적화</footer>
+</div>
+
+<script>
+(function(){
+  const square = document.getElementById('square');
+  const action = document.getElementById('action');
+  const status = document.getElementById('status');
+  const result = document.getElementById('result');
+
+  let state = 'idle'; // idle, waiting, green, result
+  let timeoutId = null;
+  let greenAt = 0;
+  let startedAt = 0;
+  let minDelay = 1000; // ms
+  let maxDelay = 5000; // ms
+
+  // utility
+  function randDelay(){ return Math.floor(Math.random()*(maxDelay-minDelay+1))+minDelay; }
+
+  function toSeconds(ms){
+    return (ms/1000).toFixed(3); // show 3 decimals
+  }
+
+  function setSquareRed(){
+    square.classList.remove('green');
+    square.style.background = '#b91c1c';
+  }
+  function setSquareGreen(){
+    square.classList.add('green');
+    square.style.background = '#16a34a';
+  }
+
+  function enterIdle(){
+    state = 'idle';
+    setSquareRed();
+    status.textContent = '아래 버튼을 눌러 게임을 시작하세요.';
+    action.textContent = '시작하기';
+    action.disabled = false;
+    action.classList.remove('btn-ghost');
+    result.textContent = '';
+  }
+
+  function startWaiting(){
+    state = 'waiting';
+    setSquareRed();
+    result.textContent = '';
+    action.textContent = '대기 중... 누르지 말 것!';
+    action.disabled = false;
+    action.classList.add('btn-ghost');
+    status.textContent = '초록색이 될 때까지 기다리세요...';
+    const delay = randDelay();
+    startedAt = performance.now();
+    timeoutId = setTimeout(() => {
+      makeGreen();
+    }, delay);
+  }
+
+  function makeGreen(){
+    if (state !== 'waiting') return;
+    state = 'green';
+    setSquareGreen();
+    greenAt = performance.now();
+    status.textContent = '초록색! 지금 버튼을 누르세요!';
+    action.textContent = '눌러!';
+    action.disabled = false;
+    action.classList.remove('btn-ghost');
+    action.focus();
+  }
+
+  function tooSoon(){
+    clearTimeout(timeoutId);
+    state = 'result';
+    setSquareRed();
+    status.textContent = '너무 빨랐어요! (조금 늦게 눌러야 합니다)';
+    result.textContent = '실패 — 너무 일찍 눌렀습니다.';
+    action.textContent = '다시시작';
+    action.disabled = false;
+    action.classList.remove('btn-ghost');
+  }
+
+  function recordReaction(pressedAt){
+    clearTimeout(timeoutId);
+    state = 'result';
+    const deltaMs = pressedAt - greenAt;
+    const display = toSeconds(deltaMs);
+    status.textContent = '반응 완료';
+    result.textContent = `${display} 초 걸렸습니다.`;
+    action.textContent = '다시시작';
+    action.disabled = false;
+    action.classList.remove('btn-ghost');
+  }
+
+  function onActionPress(ev){
+    ev.preventDefault();
+    const now = performance.now();
+
+    if (state === 'idle'){
+      startWaiting();
+      return;
+    }
+    if (state === 'waiting'){
+      tooSoon();
+      return;
+    }
+    if (state === 'green'){
+      recordReaction(now);
+      return;
+    }
+    if (state === 'result'){
+      enterIdle();
+      return;
+    }
+  }
+
+  function onSquareTap(ev){
+    ev.preventDefault();
+    onActionPress(ev);
+  }
+
+  let touchHandled = false;
+  action.addEventListener('click', function(e){
+    if (touchHandled){ touchHandled = false; return; }
+    onActionPress(e);
+  });
+
+  action.addEventListener('touchstart', function(e){
+    touchHandled = true;
+    onActionPress(e);
+  }, {passive:false});
+
+  square.addEventListener('click', onSquareTap);
+  square.addEventListener('touchstart', function(e){
+    touchHandled = true;
+    onSquareTap(e);
+  }, {passive:false});
+
+  action.addEventListener('keydown', function(e){
+    if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      onActionPress(e);
+    }
+  });
+
+  enterIdle();
+  window.addEventListener('pagehide', ()=> clearTimeout(timeoutId));
+})();
+</script>
+</body>
+</html>
